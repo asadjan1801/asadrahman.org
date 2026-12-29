@@ -11,3 +11,6 @@ node_modules/
 # Private instructor materials — never deploy
 Structural_dynamics_Interactive_Labs/lectures/
 AI_in_built_env_interactive_lab/
+
+# Raw PSHA model files and publisher PDFs (large source data, never deploy)
+PSHA important Files/

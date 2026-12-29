@@ -2,7 +2,7 @@
 
 const MODULE_GROUPS = [
   {name:"Foundations",items:[
-    {id:"linear",title:"Linear Regression",status:"live",summary:"Fit a line to editable data and connect residuals, loss and gradient descent.",visual:"A prediction line, residuals and a live loss surface.",interaction:"Move data points and parameters, then take individual gradient-descent steps."},
+    {id:"linear",title:"Linear Regression",question:"How does a model learn the best line?",status:"live",summary:"Fit a line to editable data and connect residuals, loss and gradient descent.",visual:"A prediction line, residuals and a live loss surface.",interaction:"Move data points and parameters, then take individual gradient-descent steps."},
     {id:"gradient",title:"Gradient Descent",status:"live",summary:"Explore how optimizers move through a loss landscape.",visual:"Contours, gradients and competing optimizer paths.",interaction:"Change learning rate, momentum, starting point and surface shape."},
     {id:"backprop",title:"Backpropagation",status:"live",summary:"Trace a prediction forward, then send error gradients backward through a computation graph.",visual:"A live computation graph with local derivatives and accumulated gradients.",interaction:"Change inputs and weights, step through forward and backward passes, then apply one update."},
     {id:"training",title:"Neural Network Playground",status:"live",summary:"Build and train a small network while watching its internal representations and decision boundary evolve.",visual:"Feature maps, neuron activations, signed weighted connections, output boundary and loss curves.",interaction:"Play, pause or step through training; change features and architecture; click any neuron; then compare frozen models."},
@@ -10,7 +10,7 @@ const MODULE_GROUPS = [
     {id:"generalization",title:"Generalization",status:"live",summary:"Understand training, validation, testing, underfitting and overfitting.",visual:"Training and test errors changing with model complexity.",interaction:"Change noise, dataset size, split and model flexibility."}
   ]},
   {name:"Classical ML",items:[
-    {id:"logistic",title:"Logistic Regression",status:"live",summary:"Turn a linear score into a probability and a decision boundary.",visual:"A sigmoid, probability heatmap, boundary and confusion matrix.",interaction:"Move points and adjust weights, threshold and class balance."},
+    {id:"logistic",title:"Logistic Regression",question:"How does a model draw a probabilistic boundary?",status:"live",summary:"Turn a linear score into a probability and a decision boundary.",visual:"A sigmoid, probability heatmap, boundary and confusion matrix.",interaction:"Move points and adjust weights, threshold and class balance."},
     {id:"knn",title:"K-Nearest Neighbours",status:"live",summary:"Classify a point using nearby examples rather than a fitted equation.",visual:"Neighbourhood circles, votes and a decision map.",interaction:"Move the query point and change K, distance and feature scaling."},
     {id:"tree",title:"Decision Trees",status:"live",summary:"Build predictions through a sequence of data splits.",visual:"Linked decision regions, candidate splits and the growing tree.",interaction:"Advance one split at a time and change depth or impurity measure."},
     {id:"ensembles",title:"Ensembles & Boosting",status:"live",summary:"Combine weak models through bagging, forests and boosting.",visual:"Bootstrap samples, learner votes and residual fitting rounds.",interaction:"Change learner count, sample size, feature choice and learning rate."},
@@ -26,11 +26,12 @@ const MODULE_GROUPS = [
     {id:"rnn",title:"RNN & LSTM Playground",status:"live",summary:"Edit a sequence and compare recurrent state, gated memory and first-input influence through time.",visual:"An unrolled timeline, live LSTM gates, hidden-state traces and sensitivity curves.",interaction:"Edit or extend the sequence, inspect time steps and gates, then compare RNN and LSTM memory on identical inputs."},
     {id:"autoencoder",title:"Autoencoder & Latent Space Playground",status:"live",summary:"Compress editable images, compare reconstruction and denoising, then navigate a two-dimensional latent space.",visual:"Clean and noisy inputs, a live bottleneck, reconstruction trade-off curve and draggable latent map.",interaction:"Draw pixels, change code width and learning objective, or move through latent space to generate blended outputs."}
   ]},
-  {name:"Generative & Foundation Models",items:[
-    {id:"diffusion",title:"Diffusion Models",status:"live",summary:"Learn generation as gradual noising followed by iterative denoising.",visual:"Clean signal, noisy state, denoising estimate and noise schedule.",interaction:"Move through noise time, alter the schedule and compare denoising estimates."},
-    {id:"transformer",title:"Attention & Transformers",status:"live",summary:"Use queries, keys and values to route information between tokens.",visual:"Attention connections, full attention matrix and live score arithmetic.",interaction:"Change the query token, attention head, masking and temperature."},
-    {id:"llm",title:"Large Language Models",status:"live",summary:"Connect next-token probabilities to generated sequences.",visual:"Context window, token probabilities and an autoregressive generation path.",interaction:"Change temperature, top-k, context and decoding without an external model."},
-    {id:"vlm",title:"Vision–Language Models",status:"live",summary:"Connect visual features and language in a shared representation.",visual:"Image patches, candidate descriptions, relevance and cross-modal similarity.",interaction:"Select or mask image patches and compare prepared descriptions."}
+  {name:"Transformers & Generative Models",items:[
+    {id:"attention",title:"Attention Mechanism",status:"live",summary:"Follow queries, keys and values through one attention head, then compare several heads and see why scores are divided by √d.",visual:"Every matrix from the embeddings to the mixed output, with live numbers.",interaction:"Choose a word, step through the calculation, add a causal mask and remove the scaling.",video:{id:"3_HacJ2HELU",start:276,label:"One attention head: Q, K and V"}},
+    {id:"transformer",title:"Transformers",status:"live",summary:"Assemble the full architecture, give it a sense of order, train a tiny one in the browser and apply it to image patches.",visual:"A clickable block diagram, position encodings, a live-trained attention map and a vision transformer.",interaction:"Resize real models, train on a sequence task, remove positions and choose image patches.",video:{id:"3_HacJ2HELU",start:30,label:"The whole model in one picture"}},
+    {id:"llm",title:"Large Language Models",status:"live",summary:"Connect next-token probabilities to generated sequences.",visual:"Context window, token probabilities and an autoregressive generation path.",interaction:"Change temperature, top-k, context and decoding without an external model.",video:{id:"3_HacJ2HELU",start:657,label:"Predicting the next word"}},
+    {id:"vlm",title:"Vision–Language Models",status:"live",summary:"Connect visual features and language in a shared representation.",visual:"Image patches, candidate descriptions, relevance and cross-modal similarity.",interaction:"Select or mask image patches and compare prepared descriptions."},
+    {id:"diffusion",title:"Diffusion Models",status:"live",summary:"Learn generation as gradual noising followed by iterative denoising.",visual:"Clean signal, noisy state, denoising estimate and noise schedule.",interaction:"Move through noise time, alter the schedule and compare denoising estimates."}
   ]}
 ];
 
@@ -58,18 +59,34 @@ MODULE_GROUPS.forEach(group => {
   navList.appendChild(wrapper);
 });
 
+const LESSONS=MODULE_GROUPS.flatMap(group=>group.items);
+function showLessonHeader(item){
+  $("#lessonCategory").textContent=item.category;$("#lessonTitle").textContent=item.title;$("#lessonQuestion").textContent=item.question||"";
+  $("#lessonNumber").textContent=LESSONS.indexOf(item)+1;$("#lessonTotal").textContent=LESSONS.length;
+  const link=$("#lessonVideo"),video=item.video;link.hidden=!video;
+  if(video){link.href=`https://www.youtube.com/watch?v=${video.id}&t=${video.start}s`;link.textContent=`▶ Watch: ${video.label} (${Math.floor(video.start/60)}:${String(video.start%60).padStart(2,"0")})`}
+}
+$("#navSearch").addEventListener("input",event=>{
+  const query=event.target.value.trim().toLowerCase();let matches=0;
+  document.querySelectorAll(".nav-group").forEach(group=>{let shown=0;group.querySelectorAll(".module-button").forEach(button=>{const item=LESSONS.find(lesson=>lesson.id===button.dataset.module),match=`${item.title} ${item.summary} ${item.category}`.toLowerCase().includes(query);button.hidden=!match;shown+=match?1:0});group.hidden=!shown;matches+=shown});
+  let empty=$("#navEmpty");if(!empty){empty=document.createElement("p");empty.id="navEmpty";empty.className="nav-empty";navList.appendChild(empty)}
+  empty.hidden=matches>0;empty.textContent=`No lesson matches “${event.target.value.trim()}”.`;
+});
+
 function openModule(item){
   document.querySelectorAll(".module-button").forEach(button => button.classList.toggle("active",button.dataset.module === item.id));
+  const current=document.querySelector(".module-button.active"),list=$("#labNav");
+  if(current&&list.scrollHeight>list.clientHeight){const top=current.offsetTop-list.scrollTop;if(top<60||top>list.clientHeight-60)list.scrollTop=current.offsetTop-list.clientHeight/2}
   const isLinear = item.id === "linear";
   const isLogistic = item.id === "logistic";
-  const conceptIds=["gradient","backprop","training","pca","generalization","knn","tree","ensembles","svm","kmeans","evaluation","arena","neural","cnn","detection","rnn","autoencoder","diffusion","transformer","llm","vlm"];
-  const isConcept=conceptIds.includes(item.id);
+  const isConcept=!isLinear&&!isLogistic;
   $("#linearModule").classList.toggle("active",isLinear);
   $("#linearModule").hidden = !isLinear;
   $("#logisticModule").classList.toggle("active",isLogistic);
   $("#logisticModule").hidden = !isLogistic;
   $("#conceptModule").classList.toggle("active",isConcept);
   $("#conceptModule").hidden = !isConcept;
+  showLessonHeader(item);
   stopAutoStep();
   logStopAutoStep();
   if(window.stopConceptAnimation)window.stopConceptAnimation();
@@ -81,7 +98,7 @@ function openModule(item){
     requestAnimationFrame(()=>window.activateConcept(item.id));
   }
   if(window.updateLearningGuide)window.updateLearningGuide(item);
-  if(window.innerWidth <= 820){
+  if(window.innerWidth <= 860){
     $("#labNav").classList.remove("open");
     $("#navToggle").setAttribute("aria-expanded","false");
   }
@@ -493,7 +510,7 @@ function drawSigmoid(){
   context.beginPath();for(let i=0;i<=120;i++){const z=-6+i/10,x=sx(z),y=sy(sigmoid(z));i?context.lineTo(x,y):context.moveTo(x,y)}context.strokeStyle="#176ca4";context.lineWidth=3;context.stroke();
   const point=logState.points[logState.selected];
   if(point){const z=clamp(logScore(point),-6,6),probability=logProbability(point),x=sx(z),y=sy(probability);context.beginPath();context.moveTo(x,sy(0));context.lineTo(x,y);context.strokeStyle="#e27835";context.lineWidth=1.5;context.stroke();context.beginPath();context.arc(x,y,5,0,Math.PI*2);context.fillStyle="#e27835";context.fill()}
-  context.fillStyle="#607184";context.font="11px system-ui";context.fillText("0",area.x-18,sy(0)+4);context.fillText("0.5",area.x-29,sy(.5)+4);context.fillText("1",area.x-18,sy(1)+4);context.fillText("score z",area.x+area.w-38,size.height-7);context.fillText("−6",area.x-5,size.height-8);context.fillText("6",area.x+area.w-4,size.height-8);
+  context.fillStyle="#607184";context.font="11px system-ui";context.fillText("0",area.x-18,sy(0)+4);context.fillText("0.5",area.x-29,sy(.5)+4);context.fillText("1",area.x-18,sy(1)+4);context.fillText("score z",area.x+area.w/2-18,size.height-8);context.fillText("−6",area.x-5,size.height-8);context.fillText("6",area.x+area.w-4,size.height-8);
 }
 
 function updateLogReadouts(){

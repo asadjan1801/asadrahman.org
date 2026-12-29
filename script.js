@@ -36,7 +36,7 @@
   });
   navPanel?.querySelectorAll('a').forEach(function (link) {
     link.addEventListener('click', function () {
-      if (window.matchMedia('(max-width: 880px)').matches) closeMenu();
+      if (window.matchMedia('(max-width: 960px)').matches) closeMenu();
     });
   });
   document.addEventListener('keydown', function (event) {
@@ -45,13 +45,29 @@
       menuButton?.focus();
     }
   });
-  window.matchMedia('(min-width: 881px)').addEventListener('change', function (event) {
+  window.matchMedia('(min-width: 961px)').addEventListener('change', function (event) {
     if (event.matches && navPanel) {
       navPanel.hidden = false;
       menuButton?.setAttribute('aria-expanded', 'false');
     } else closeMenu();
   });
-  if (window.matchMedia('(max-width: 880px)').matches) closeMenu();
+  if (window.matchMedia('(max-width: 960px)').matches) closeMenu();
+  // Videos: nothing is requested from YouTube until a visitor presses play or picks a chapter.
+  document.querySelectorAll('a[data-video]').forEach(function (link) {
+    link.addEventListener('click', function (event) {
+      const frame = document.querySelector(`[data-player="${link.dataset.video}"]`);
+      if (!frame || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const player = document.createElement('iframe');
+      player.src = `https://www.youtube-nocookie.com/embed/${link.dataset.video}?autoplay=1&rel=0&start=${link.dataset.start || 0}`;
+      player.title = frame.dataset.title;
+      player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      player.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.replaceChildren(player);
+      frame.scrollIntoView({ block: 'nearest' });
+      player.focus();
+    });
+  });
   document.querySelectorAll('[data-year]').forEach(function (element) {
     element.textContent = new Date().getFullYear();
   });

@@ -2,25 +2,19 @@
 
 Object.assign(CONCEPT_META, {
   diffusion: {
-    category: "Generative & Foundation Models",
+    category: "Transformers & Generative Models",
     title: "Diffusion Models",
     summary: "Move between a structured signal and noise while inspecting the schedule and a prepared denoising estimate.",
     question: "How can repeated denoising turn randomness into structure?"
   },
-  transformer: {
-    category: "Generative & Foundation Models",
-    title: "Attention & Transformers",
-    summary: "Inspect how query–key scores become attention weights and mix information between tokens.",
-    question: "How does each token decide which other tokens matter?"
-  },
   llm: {
-    category: "Generative & Foundation Models",
+    category: "Transformers & Generative Models",
     title: "Large Language Models",
     summary: "Generate a sequence one token at a time from a visible next-token probability distribution.",
     question: "How do local next-token choices create a complete sequence?"
   },
   vlm: {
-    category: "Generative & Foundation Models",
+    category: "Transformers & Generative Models",
     title: "Vision–Language Models",
     summary: "Compare visual patch features with text features inside a small shared representation space.",
     question: "How can images and words be compared in one feature space?"
@@ -163,107 +157,6 @@ function setupDiffusion() {
   conceptKeyDown = event => {if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return; event.preventDefault(); stopConceptAnimation(); setStep(conceptState.step + (event.key === 'ArrowRight' ? 1 : -1));};
   conceptCanvas.setAttribute("aria-label", "Diffusion noising and denoising trajectory. Use left and right arrows to change noise time.");
   conceptRender();
-}
-
-const ATTENTION_SEQUENCES = {
-  shapes: {
-    label: "Colours and shapes",
-    tokens: ["the", "red", "circle", "touches", "the", "blue", "square"],
-    vectors: [[0,0,0,.7], [1,0,0,0], [.65,.8,0,0], [0,0,1,0], [0,0,0,.7], [-1,0,0,0], [-.65,.8,0,0]],
-    roles: ["det", "modifier", "noun", "verb", "det", "modifier", "noun"]
-  },
-  animals: {
-    label: "Simple action",
-    tokens: ["the", "small", "cat", "chased", "the", "mouse"],
-    vectors: [[0,0,0,.7], [0,.3,0,0], [.2,.8,0,0], [0,0,1,0], [0,0,0,.7], [.25,.8,0,0]],
-    roles: ["det", "modifier", "noun", "verb", "det", "noun"]
-  },
-  sequence: {
-    label: "Ordered symbols",
-    tokens: ["A", "B", "A", "C", "B", "C"],
-    vectors: [[1,0,0,0], [0,1,0,0], [1,0,0,0], [0,0,1,0], [0,1,0,0], [0,0,1,0]],
-    roles: ["symbol", "symbol", "symbol", "symbol", "symbol", "symbol"]
-  }
-};
-
-function attentionRawScore(data, query, key, head) {
-  if (head === "local") return 2.2 - Math.abs(query - key) * .8;
-  if (head === "previous") return key === query - 1 ? 3 : -Math.abs(query - key) * .65;
-  if (head === "syntax") {
-    const queryRole = data.roles[query], keyRole = data.roles[key];
-    if (queryRole === "noun" && key < query && ["modifier", "det"].includes(keyRole)) return 2.5 - Math.abs(query - key) * .25;
-    if (queryRole === "modifier" && key > query && keyRole === "noun") return 2.4 - Math.abs(query - key) * .2;
-    if (queryRole === "verb" && keyRole === "noun") return 1.9 - Math.abs(query - key) * .12;
-    if (queryRole === "det" && key > query && keyRole === "noun") return 2.1 - Math.abs(query - key) * .2;
-    return -.35 * Math.abs(query - key);
-  }
-  return data.vectors[query].reduce((sum, value, index) => sum + value * data.vectors[key][index], 0) * 2;
-}
-
-function setupTransformer() {
-  setConcept(CONCEPT_META.transformer, "Attention routing", "Token connections and attention matrix", "Select a query token or click a token in the diagram. Line thickness and matrix colour show attention weight.", "<strong>Experiment</strong><p>Select <b>Colours and shapes</b>, focus on “circle,” and compare semantic, local, and syntax heads.</p>");
-  conceptElements.controls.innerHTML = selectControl("attnSequence", "Token sequence", [["shapes", "Colours and shapes"], ["animals", "Simple action"], ["sequence", "Ordered symbols"]]) + '<label class="field-label" for="attnQuery">Query token</label><select id="attnQuery"></select>' + selectControl("attnHead", "Prepared attention head", [["semantic", "Semantic similarity"], ["local", "Nearby tokens"], ["syntax", "Syntactic relation"], ["previous", "Previous token"]]) + rangeControl("attnTemperature", "Softmax temperature", "τ", .2, 2, .1, .8) + '<div class="toggle-row"><label><input id="attnCausal" type="checkbox"> Causal mask: hide future tokens</label></div>';
-  conceptElements.actions.innerHTML = '<button class="button primary" id="attnNext" type="button">Next query</button><button class="button" id="attnAuto" type="button">Animate focus</button><button class="button quiet" id="attnReset" type="button">Reset view</button>';
-  legend([{label: "Query token", color: conceptPalette.red}, {label: "Strong attention", color: conceptPalette.blue}, {label: "Masked", color: "#d9e0e5"}]);
-  setExplanation('<p>Attention compares a query from one token with keys from every allowed token. Softmax turns the scores into weights; those weights mix the value vectors into a context representation.</p><div class="try-card"><strong>Try this</strong><p>Lower the temperature to make attention selective. Turn on the causal mask and notice that a token can no longer use future information.</p></div>', '<div class="formula compact">score(q,k) = q·k / √d &nbsp; · &nbsp; attention = softmax(score / τ) &nbsp; · &nbsp; context = Σ weightᵢvᵢ</div><p id="attnMath"></p>', '<ul class="plain-list"><li>Queries ask what information is needed; keys advertise what each position contains.</li><li>Values carry the information that is actually mixed.</li><li>Different heads can learn different relationships in parallel.</li><li>Transformers add residual paths, normalization, and feed-forward layers around attention.</li><li>These prepared heads expose the mechanism; trained transformers learn their projections.</li></ul>');
-  conceptState = {sequence: "shapes", query: 2, head: "semantic", temperature: .8, causal: false, tokenAreas: []};
-
-  const updateQueryOptions = () => {
-    const data = ATTENTION_SEQUENCES[conceptState.sequence], select = $("#attnQuery");
-    select.innerHTML = data.tokens.map((token, index) => `<option value="${index}">${index + 1}: ${token}</option>`).join("");
-    conceptState.query = clamp(conceptState.query, 0, data.tokens.length - 1);
-    select.value = conceptState.query;
-  };
-  const rowWeights = (data, query) => {
-    const scores = data.tokens.map((_, key) => conceptState.causal && key > query ? -Infinity : attentionRawScore(data, query, key, conceptState.head));
-    return {scores, weights: foundationSoftmax(scores, conceptState.temperature)};
-  };
-  const setQuery = query => {const data = ATTENTION_SEQUENCES[conceptState.sequence]; conceptState.query = (query + data.tokens.length) % data.tokens.length; $("#attnQuery").value = conceptState.query; conceptRender();};
-
-  conceptRender = () => {
-    const data = ATTENTION_SEQUENCES[conceptState.sequence], current = rowWeights(data, conceptState.query), matrix = data.tokens.map((_, query) => rowWeights(data, query)), size = conceptSize(), context = conceptContext, n = data.tokens.length, left = 52, right = size.width - 22, spacing = (right - left) / Math.max(1, n - 1), tokenY = 56, boxW = Math.min(72, spacing - 7), boxH = 36;
-    context.clearRect(0, 0, size.width, size.height); context.fillStyle = "#f8fbfd"; context.fillRect(0, 0, size.width, size.height);
-    conceptState.tokenAreas = [];
-    current.weights.forEach((weight, key) => {
-      if (key === conceptState.query || weight < .002) return;
-      const startX = left + conceptState.query * spacing, endX = left + key * spacing, controlY = 126 + Math.abs(key - conceptState.query) * 8;
-      context.beginPath(); context.moveTo(startX, tokenY + boxH / 2); context.quadraticCurveTo((startX + endX) / 2, controlY, endX, tokenY + boxH / 2); context.strokeStyle = `rgba(36,110,170,${.16 + .78 * weight})`; context.lineWidth = 1 + 11 * weight; context.stroke();
-    });
-    data.tokens.forEach((token, index) => {
-      const x = left + index * spacing - boxW / 2, active = index === conceptState.query;
-      context.fillStyle = active ? "#fbe0dd" : "#e6f1f7"; context.fillRect(x, tokenY - boxH / 2, boxW, boxH);
-      context.strokeStyle = active ? conceptPalette.red : conceptPalette.blue; context.lineWidth = active ? 3 : 1.5; context.strokeRect(x, tokenY - boxH / 2, boxW, boxH);
-      context.fillStyle = conceptPalette.ink; context.font = "800 11px system-ui"; context.textAlign = "center"; context.fillText(token, x + boxW / 2, tokenY + 4);
-      conceptState.tokenAreas.push({x, y: tokenY - boxH / 2, w: boxW, h: boxH, index});
-    });
-    const cell = Math.min(35, (size.width - 125) / n, (size.height - 235) / n), matrixX = Math.max(82, (size.width - n * cell) / 2), matrixY = 218;
-    context.textAlign = "left"; context.fillStyle = conceptPalette.ink; context.font = "800 11px system-ui"; context.fillText("FULL ATTENTION MATRIX · ROWS ARE QUERIES", matrixX, matrixY - 31);
-    data.tokens.forEach((token, index) => {context.fillStyle = conceptPalette.muted; context.font = "700 9px system-ui"; context.textAlign = "center"; context.fillText(token.slice(0, 6), matrixX + (index + .5) * cell, matrixY - 8); context.textAlign = "right"; context.fillText(token.slice(0, 7), matrixX - 7, matrixY + (index + .62) * cell);});
-    matrix.forEach((row, query) => row.weights.forEach((weight, key) => {
-      const masked = !Number.isFinite(row.scores[key]), intensity = Math.round(241 - weight * 125);
-      context.fillStyle = masked ? "#d9e0e5" : `rgb(${intensity},${Math.round(244 - weight * 105)},${Math.round(248 - weight * 48)})`;
-      context.fillRect(matrixX + key * cell, matrixY + query * cell, cell, cell); context.strokeStyle = "#fff"; context.lineWidth = 1; context.strokeRect(matrixX + key * cell, matrixY + query * cell, cell, cell);
-      if (query === conceptState.query) {context.strokeStyle = conceptPalette.red; context.lineWidth = 2; context.strokeRect(matrixX + key * cell + 1, matrixY + query * cell + 1, cell - 2, cell - 2);}
-    }));
-    context.textAlign = "left";
-    const strongest = current.weights.indexOf(Math.max(...current.weights)), raw = current.scores[strongest], entropy = foundationEntropy(current.weights), contextVector = data.vectors[0].map((_, dimension) => current.weights.reduce((sum, weight, index) => sum + weight * data.vectors[index][dimension], 0));
-    metricCards([{label: "Strongest key", value: data.tokens[strongest], note: `Token ${strongest + 1}`}, {label: "Attention weight", value: `${Math.round(current.weights[strongest] * 100)}%`, note: "Largest softmax value"}, {label: "Raw score", value: fmt(raw, 2), note: "Before softmax"}, {label: "Attention entropy", value: fmt(entropy, 2), note: "Bits of spread"}]);
-    const math = $("#attnMath");
-    if (math) math.innerHTML = `For query <b>${data.tokens[conceptState.query]}</b>, the strongest key is <b>${data.tokens[strongest]}</b>: score ${fmt(raw, 2)} becomes weight <b>${fmt(current.weights[strongest], 3)}</b>. The mixed context begins [${contextVector.slice(0, 3).map(value => fmt(value, 2)).join(", ")}].`;
-  };
-
-  $("#attnSequence").addEventListener("change", event => {stopConceptAnimation(); conceptState.sequence = event.target.value; conceptState.query = Math.min(2, ATTENTION_SEQUENCES[conceptState.sequence].tokens.length - 1); updateQueryOptions(); conceptRender();});
-  $("#attnQuery").addEventListener("change", event => {conceptState.query = Number(event.target.value); conceptRender();});
-  $("#attnHead").addEventListener("change", event => {conceptState.head = event.target.value; conceptRender();});
-  bindRange("attnTemperature", value => conceptState.temperature = value, 1);
-  $("#attnCausal").addEventListener("change", event => {conceptState.causal = event.target.checked; conceptRender();});
-  $("#attnNext").addEventListener("click", () => {stopConceptAnimation(); setQuery(conceptState.query + 1);});
-  $("#attnAuto").addEventListener("click", () => {if (conceptTimer) {stopConceptAnimation(); return;} $("#attnAuto").textContent = "Pause"; conceptTimer = setInterval(() => setQuery(conceptState.query + 1), window.labDelay ? window.labDelay(720) : 720);});
-  $("#attnReset").addEventListener("click", () => {stopConceptAnimation(); conceptState.query = Math.min(2, ATTENTION_SEQUENCES[conceptState.sequence].tokens.length - 1); conceptState.head = "semantic"; conceptState.temperature = .8; conceptState.causal = false; $("#attnHead").value = "semantic"; $("#attnTemperature").value = .8; $("#attnTemperatureOut").textContent = "0.8"; $("#attnCausal").checked = false; updateQueryOptions(); conceptRender();});
-  conceptPointerDown = event => {const position = conceptPosition(event), area = conceptState.tokenAreas.find(item => position.x >= item.x && position.x <= item.x + item.w && position.y >= item.y && position.y <= item.y + item.h); if (area) {stopConceptAnimation(); setQuery(area.index);}};
-  conceptKeyDown = event => {if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return; event.preventDefault(); stopConceptAnimation(); setQuery(conceptState.query + (event.key === 'ArrowRight' ? 1 : -1));};
-  conceptCanvas.style.cursor = "pointer";
-  updateQueryOptions(); conceptRender();
 }
 
 const LLM_PROMPTS = {
@@ -455,7 +348,6 @@ function setupVlm() {
 
 Object.assign(CONCEPT_SETUPS, {
   diffusion: setupDiffusion,
-  transformer: setupTransformer,
   llm: setupLlm,
   vlm: setupVlm
 });
