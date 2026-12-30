@@ -1,6 +1,14 @@
 # Interactive ML & Deep Learning Lab — Next Steps
 
-All 23 modules are live, including the four generative and foundation-model modules (diffusion, attention, LLMs, and vision–language models). Keep every module lightweight, browser-only, and free of paid or cloud APIs.
+All 24 lessons are live. Keep every module lightweight, browser-only, and free of paid or cloud APIs.
+
+## Done (December 2026)
+
+- New lesson: Attention Mechanism (step-by-step Q, K, V arithmetic; three heads; why scores are divided by √dₖ). The heads are set by hand; every number is computed in `attention-math.js`.
+- New lesson: Transformers (architecture with parameter counts, position encodings, a tiny transformer trained in the browser, and image patches). `transformer-math.js` has hand-written backpropagation, checked against finite differences, and its parameter counts reproduce GPT-2 small and ViT-B/16.
+- Redesign shared with the structural-dynamics lab (`/labs.css`): compact top bar, one lesson header, action buttons above the plot, controls that stay beside the plot, and the plot first on phones.
+- Lesson search, and a tick in the lesson list when a guided experiment reaches step 4 (stored only in the browser).
+- Lessons can draw HTML and SVG with `useConceptStage()` instead of the canvas.
 
 ## Done (November 2026)
 
@@ -31,16 +39,16 @@ Add civil-engineering presets alongside the abstract datasets:
 
 Damage detection from natural-frequency shifts using the structural-dynamics models, or a small surrogate that learns spectral displacement.
 
-### 3. Concept checks and progress
+### 3. Concept checks
 
 - Two or three auto-graded questions per module.
-- Completion stored in the browser and shown as ticks in the module list.
 
 ### 4. Accessibility and responsive testing
 
 - Complete keyboard-operation checks.
 - Improve canvas text alternatives.
-- On phones, keep the plot visible while a control is being adjusted.
+- On phones, keep the plot visible while a control is being adjusted (it now comes before the controls, but still scrolls away).
+- Dark mode for both labs. The canvases use fixed light colours.
 
 ### 5. Final validation
 

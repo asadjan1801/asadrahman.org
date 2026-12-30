@@ -18,7 +18,7 @@ Then open `http://localhost:8000`.
 node --test 'tests/*.test.mjs'
 ```
 
-The interactive-lab math files (`cnn-math.js`, …) are plain browser scripts that also export their functions to Node, so the tests check the exact code that runs in the lab.
+The interactive-lab math files (`cnn-math.js`, `dynamics-math.js`, …) are plain browser scripts that also export their functions to Node, so the tests check the exact code that runs in the lab.
 
 ## Site structure
 
@@ -30,11 +30,20 @@ The interactive-lab math files (`cnn-math.js`, …) are plain browser scripts th
 - `/teaching/structural-dynamics/interactive-lab/` — Structural Dynamics Virtual Lab
 - `/teaching/ai-built-environment/` — CE-312 course page
 - `/interactive-labs/` — interactive learning tools
+- `/videos/` — videos from the Built Structural Intelligence YouTube channel
 - `/cv/` — web CV and PDF download
 - `/feedback/` — anonymous student feedback form
 - `/contact/` — contact information and academic profiles
 
-Shared presentation and behavior are in `styles.css` and `script.js`.
+Shared presentation and behavior are in `styles.css` and `script.js`. Both labs share their top bar, lesson list, panels and buttons through `labs.css`. Fonts are served from `fonts/` (SIL Open Font License).
+
+### Editing the Structural Dynamics lab
+
+The lab in `teaching/structural-dynamics/interactive-lab/` has five parts: `el-centro-1940.js` (the recorded earthquake, public-domain NOAA data with its citation), `dynamics-math.js` (calculations), `dynamics-content.js` (experiments, challenges and guided experiments), `dynamics-guide.js` (guided mode) and `index.html` (controls and plots). To change a question, hint or starting value, edit only `dynamics-content.js`, then run the tests: they check that no challenge is already solved at the start, that each one can be solved, and that every guided experiment gives the result its explanation claims.
+
+### Adding a video
+
+Copy an `<article class="video-entry">` block in `videos/index.html`, change the YouTube ID, text and chapters, and save a 960 × 540 thumbnail in `images/videos/`. The player loads from YouTube only after a visitor presses play. To link a lab lesson to a video chapter, add `video:{id,start,label}` to the lesson in `MODULE_GROUPS` (`app.js`).
 
 ## Private course material
 

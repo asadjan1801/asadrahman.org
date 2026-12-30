@@ -4,7 +4,7 @@ const conceptCanvas=$("#conceptCanvas");
 const conceptContext=conceptCanvas.getContext("2d");
 const conceptElements={
   controls:$("#conceptControls"),actions:$("#conceptActions"),instruction:$("#conceptInstruction"),metrics:$("#conceptMetrics"),
-  title:$("#conceptTitle"),category:$("#conceptCategory"),summary:$("#conceptSummary"),question:$("#conceptQuestion"),
+  title:$("#lessonTitle"),question:$("#lessonQuestion"),stage:$("#conceptStage"),
   plotLabel:$("#conceptPlotLabel"),plotTitle:$("#conceptPlotTitle"),legend:$("#conceptLegend"),help:$("#conceptCanvasHelp"),
   intuition:$("#concept-tab-intuition"),math:$("#concept-tab-math"),deeper:$("#concept-tab-deeper")
 };
@@ -39,11 +39,13 @@ function metricCards(items){conceptElements.metrics.innerHTML=items.map(item=>`<
 function legend(items){conceptElements.legend.innerHTML=items.map(item=>`<span><i class="concept-legend-key" style="background:${item.color};${item.style||""}"></i>${item.label}</span>`).join("")}
 function setExplanation(intuition,math,deeper){conceptElements.intuition.innerHTML=intuition;conceptElements.math.innerHTML=math;conceptElements.deeper.innerHTML=deeper}
 function setConcept(meta,plotLabel,plotTitle,help,instruction){
-  conceptElements.category.textContent=meta.category;conceptElements.title.textContent=meta.title;conceptElements.summary.textContent=meta.summary;conceptElements.question.textContent=meta.question;
+  conceptElements.title.textContent=meta.title;conceptElements.question.textContent=meta.question;
   conceptElements.plotLabel.textContent=plotLabel;conceptElements.plotTitle.textContent=plotTitle;conceptElements.help.textContent=help;conceptElements.instruction.innerHTML=instruction;
   conceptElements.actions.innerHTML="";conceptElements.metrics.innerHTML="";conceptElements.legend.innerHTML="";
   conceptCanvas.style.cursor="default";conceptCanvas.setAttribute("aria-label","Interactive machine learning concept visualization");
 }
+/* Some lessons draw HTML and SVG instead of the canvas. activateConcept() switches back to the canvas. */
+function useConceptStage(){conceptCanvas.hidden=true;conceptElements.stage.hidden=false;return conceptElements.stage}
 function bindRange(id,callback,digits=2){
   const input=$("#"+id),output=$("#"+id+"Out");
   input.addEventListener("input",()=>{output.textContent=Number(input.value).toFixed(digits);callback(Number(input.value));conceptRender()});
@@ -410,10 +412,11 @@ const CONCEPT_SETUPS={gradient:setupGradient,backprop:setupBackprop,generalizati
 
 function stopConceptAnimation(){
   if(conceptTimer)clearInterval(conceptTimer);conceptTimer=null;
-  const gradientButton=$("#gdAuto"),trainingButton=$("#trainAuto"),clusterButton=$("#kmAuto"),cnnButton=$("#cnnAuto"),rnnButton=$("#rnnAuto"),diffusionButton=$("#diffAuto"),attentionButton=$("#attnAuto"),llmButton=$("#llmAuto");if(gradientButton)gradientButton.textContent="Auto-step";if(trainingButton)trainingButton.textContent="▶ Train";if(clusterButton)clusterButton.textContent="Auto-step";if(cnnButton)cnnButton.textContent="▶ Scan";if(rnnButton)rnnButton.textContent="▶ Play";if(diffusionButton)diffusionButton.textContent="Animate";if(attentionButton)attentionButton.textContent="Animate focus";if(llmButton)llmButton.textContent="Auto-generate";const routeButton=$("#cnnRoute");if(routeButton)routeButton.textContent="▶ Route gradients";const nmsButton=$("#detNmsRun");if(nmsButton)nmsButton.textContent="▶ Run all";
+  const gradientButton=$("#gdAuto"),trainingButton=$("#trainAuto"),clusterButton=$("#kmAuto"),cnnButton=$("#cnnAuto"),rnnButton=$("#rnnAuto"),diffusionButton=$("#diffAuto"),llmButton=$("#llmAuto");if(gradientButton)gradientButton.textContent="Auto-step";if(trainingButton)trainingButton.textContent="▶ Train";if(clusterButton)clusterButton.textContent="Auto-step";if(cnnButton)cnnButton.textContent="▶ Scan";if(rnnButton)rnnButton.textContent="▶ Play";if(diffusionButton)diffusionButton.textContent="Animate";if(llmButton)llmButton.textContent="Auto-generate";const routeButton=$("#cnnRoute");if(routeButton)routeButton.textContent="▶ Route gradients";const nmsButton=$("#detNmsRun");if(nmsButton)nmsButton.textContent="▶ Run all";
+  document.querySelectorAll("[data-idle-label]").forEach(button=>button.textContent=button.dataset.idleLabel);
 }
 function activateConcept(id){
-  if(!CONCEPT_SETUPS[id])return;stopConceptAnimation();activeConcept=id;conceptPointerDown=null;conceptPointerMove=null;conceptPointerUp=null;conceptKeyDown=null;
+  if(!CONCEPT_SETUPS[id])return;stopConceptAnimation();activeConcept=id;$("#conceptModule").dataset.lesson=id;conceptCanvas.hidden=false;conceptElements.stage.hidden=true;conceptElements.stage.innerHTML="";conceptPointerDown=null;conceptPointerMove=null;conceptPointerUp=null;conceptKeyDown=null;
   document.querySelectorAll(".concept-tab").forEach((tab,index)=>{const active=index===0;tab.classList.toggle("active",active);tab.setAttribute("aria-selected",String(active))});
   document.querySelectorAll(".concept-tab-panel").forEach((panel,index)=>{panel.classList.toggle("active",index===0);panel.hidden=index!==0});
   CONCEPT_SETUPS[id]();
@@ -428,7 +431,7 @@ conceptCanvas.addEventListener("pointermove",event=>{if(conceptPointerMove)conce
 conceptCanvas.addEventListener("pointerup",event=>{if(conceptPointerUp)conceptPointerUp(event)});
 conceptCanvas.addEventListener("pointercancel",event=>{if(conceptPointerUp)conceptPointerUp(event)});
 conceptCanvas.addEventListener("keydown",event=>{if(conceptKeyDown)conceptKeyDown(event)});
-window.addEventListener("resize",()=>{if(activeConcept&&!$("#conceptModule").hidden)requestAnimationFrame(conceptRender)});
+window.addEventListener("resize",()=>{if(activeConcept&&!conceptCanvas.hidden&&!$("#conceptModule").hidden)requestAnimationFrame(conceptRender)});
 window.activateConcept=activateConcept;
 window.LAB_GUIDE_VARIANT=window.LAB_GUIDE_VARIANT||{};
 window.LAB_GUIDE_VARIANT.gradient=()=>activeConcept==="gradient"&&conceptState&&conceptState.optimizer==="compare"?"compare":null;
