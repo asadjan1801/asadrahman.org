@@ -39,7 +39,7 @@ Shared presentation and behavior are in `styles.css` and `script.js`. Both labs 
 
 ### Editing the Structural Dynamics lab
 
-The lab in `teaching/structural-dynamics/interactive-lab/` has four parts: `dynamics-math.js` (calculations), `dynamics-content.js` (experiments, challenges and guided experiments), `dynamics-guide.js` (guided mode) and `index.html` (controls and plots). To change a question, hint or starting value, edit only `dynamics-content.js`, then run the tests: they check that no challenge is already solved at the start, that each one can be solved, and that every guided experiment gives the result its explanation claims.
+The lab in `teaching/structural-dynamics/interactive-lab/` has five parts: `el-centro-1940.js` (the recorded earthquake, public-domain NOAA data with its citation), `dynamics-math.js` (calculations), `dynamics-content.js` (experiments, challenges and guided experiments), `dynamics-guide.js` (guided mode) and `index.html` (controls and plots). To change a question, hint or starting value, edit only `dynamics-content.js`, then run the tests: they check that no challenge is already solved at the start, that each one can be solved, and that every guided experiment gives the result its explanation claims.
 
 ### Adding a video
 

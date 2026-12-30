@@ -40,6 +40,23 @@ function stepRatio(t,z,wn){if(t<0)return 0;let wd=wn*Math.sqrt(1-z*z);return 1-M
 function nonForce(type,t,d,P){if(t<0)return 0;if(type==='step')return P;if(type==='pulse'||type==='impulse')return t<=d?P:0;if(type==='ramp')return P*Math.min(t/d,1);if(type==='arbitrary'){if(t<=d)return P*Math.sin(PI*t/d);let s=t-1.35*d;if(s>=0&&s<=.7*d)return-.6*P*Math.sin(PI*s/(.7*d));return 0}return 0}
 function nonPeriodicData(v,type){let wn=Math.sqrt(v.k/v.m),wd=wn*Math.sqrt(1-v.z*v.z),T=2*PI/wn,d=v.duration*T,tmax=v.horizon*T,n=440,dt=tmax/n,load=[],response=[],pseudo=[],approx=[],compare=[];for(let i=0;i<=n;i++){let t=i*dt,x=t/T,p=nonForce(type,t,d,v.P),R;if(type==='step')R=stepRatio(t,v.z,wn);else if(type==='pulse'||type==='impulse')R=stepRatio(t,v.z,wn)-stepRatio(t-d,v.z,wn);else{let u=0;for(let j=0;j<i;j++){let tau=(j+.5)*dt,lag=t-tau,pp=nonForce(type,tau,d,v.P);u+=pp*Math.exp(-v.z*wn*lag)*Math.sin(wd*lag)/(v.m*wd)*dt}R=v.k*u/v.P}load.push([x,p/v.P]);response.push([x,R]);pseudo.push([x,p/v.P]);if(type==='impulse'){let J=v.P*d,Ri=v.k/v.P*(J/(v.m*wd))*Math.exp(-v.z*wn*t)*Math.sin(wd*t);approx.push([x,Ri]);compare.push([x,.5*(stepRatio(t,v.z,wn)-stepRatio(t-2*d,v.z,wn))])}}let peak=Math.max(...response.map(p=>Math.abs(p[1]))),peakIndex=response.findIndex(p=>Math.abs(p[1])>=.999*peak),max={value:response[peakIndex][1],time:response[peakIndex][0],index:peakIndex};let error=0;if(type==='impulse'){let scale=Math.max(.0001,...response.map(p=>Math.abs(p[1])));error=Math.max(...response.map((p,i)=>Math.abs(p[1]-approx[i][1])))/scale}return{wn,wd,T,d,tmax,load,response,pseudo,approx,compare,max,error}}
 
+/* Shock spectra: the maximum response against pulse duration or rise time. Time is in natural periods, so Tₙ = 1 and ωₙ = 2π, and the
+   response ratio R = ku/p₀ depends only on the load shape, the duration ratio and damping. */
+function shockResponse(type,ratio,z){
+  const wn=2*PI,wd=wn*Math.sqrt(1-z*z),step=t=>stepRatio(t,z,wn);
+  if(type==='step')return step;
+  if(type==='pulse'||type==='impulse')return t=>step(t)-step(t-ratio);
+  /* A ramp is a train of small steps, so its response is the integral of the step response. */
+  const area=t=>t<=0?0:t-2*z/wn+Math.exp(-z*wn*t)*(2*z/wn*Math.cos(wd*t)+(2*z*z-1)/wd*Math.sin(wd*t));
+  if(type==='ramp')return t=>(area(t)-area(t-ratio))/ratio;
+  const dt=Math.min(.005,ratio/40),n=Math.ceil((3*ratio+1.5)/dt),u=pwExact(Array.from({length:n+1},(_,i)=>wn*wn*nonForce(type,i*dt,ratio,1)),dt,wn,z).u;
+  return t=>u[clamp(Math.round(t/dt),0,n)];
+}
+function shockMaximum(type,ratio,z){
+  const R=shockResponse(type,ratio,z),end=(type==='step'?0:type==='arbitrary'?2.05*ratio:ratio)+1.25,n=Math.ceil(end*400),values=Array.from({length:n+1},(_,i)=>Math.abs(R(end*i/n)));
+  const value=peakOf(values);return{value,time:end*values.findIndex(x=>x>=value*(1-1e-5))/n};
+}
+
 /* --- General loading: Duhamel quadrature and direct integration --- */
 /* The time step is used exactly as entered; the last step ends at or just before 4Tₙ. */
 const stepsInFourPeriods=ratio=>Math.floor(4/ratio+1e-9);
@@ -68,11 +85,31 @@ function broadbandMotion(){
     waves.push([w,Math.sqrt(ground*lowCut),2*PI*random()]);
   }
   const envelope=t=>t<2?(t/2)**2:t<9?1:Math.exp(-.28*(t-9))*Math.min(1,(duration-t)/2);
-  const t=Array.from({length:n+1},(_,i)=>i*dt),raw=t.map(x=>envelope(x)*waves.reduce((sum,[w,amp,phase])=>sum+amp*Math.sin(w*x+phase),0)),scale=.35*9.81/peakOf(raw);
+  const t=Array.from({length:n+1},(_,i)=>i*dt),noise=t.map(x=>envelope(x)*waves.reduce((sum,[w,amp,phase])=>sum+amp*Math.sin(w*x+phase),0));
+  /* Baseline correction: remove the small trend c₁τ + c₂τ² that would leave the ground moving, and displaced, at the end. */
+  const {endV,endD}=integrateGround(noise,dt),v=endV/duration,d=endD/duration**2,c1=12*d*2-6*v,c2=12*v-36*d,raw=noise.map((x,i)=>x-c1*(i/n)-c2*(i/n)**2),scale=.35*9.81/peakOf(raw);
   return{t,a:raw.map(x=>x*scale),name:'broadband'};
 }
 const motionMemo={};
-function builtInMotion(kind){return motionMemo[kind]||(motionMemo[kind]=kind==='broadband'?broadbandMotion():simpleMotion(kind))}
+function builtInMotion(kind){return motionMemo[kind]||(motionMemo[kind]=kind==='broadband'?broadbandMotion():kind==='elcentro'?elCentroMotion():simpleMotion(kind))}
+/* The recorded El Centro 1940 motion. Its data and source are in el-centro-1940.js. */
+function elCentroMotion(){
+  const record=typeof EL_CENTRO_1940!=='undefined'?EL_CENTRO_1940:require('./el-centro-1940.js');
+  return{t:record.values.map((_,i)=>i*record.dt),a:record.values.map(x=>x/1000),name:'elcentro',published:{V:record.peakVelocity,D:record.peakDisplacement},longestPeriod:record.longestPeriod};
+}
+/* Ground velocity and displacement from rest, for an acceleration that is linear between samples. */
+function integrateGround(a,dt){
+  let v=0,d=0,V=0,D=0;
+  for(let i=1;i<a.length;i++){d+=v*dt+(2*a[i-1]+a[i])*dt*dt/6;v+=(a[i-1]+a[i])*dt/2;V=Math.max(V,Math.abs(v));D=Math.max(D,Math.abs(d))}
+  return{V,D,endV:v,endD:d};
+}
+/* Peak ground acceleration, velocity and displacement. V and D are given only if they can be trusted: published with the record, or
+   integrated from a record that leaves the ground at rest. A drifting record has no meaningful long-period response either. */
+function groundPeaks(motion){
+  const A=peakOf(motion.a);if(motion.published)return{A,...motion.published,longestPeriod:motion.longestPeriod};
+  const q=integrateGround(motion.a,motion.t[1]-motion.t[0]),atRest=Math.abs(q.endV)<=.05*q.V;
+  return atRest?{A,V:q.V,D:q.D,longestPeriod:50}:{A,V:NaN,D:NaN,longestPeriod:10};
+}
 function simpleMotion(kind){let dt=.02,dur=kind==='resonant'?12:4,n=Math.round(dur/dt),t=Array.from({length:n+1},(_,i)=>i*dt),a=t.map(x=>{if(kind==='resonant')return .25*9.81*Math.sin(2*PI*.9*x)*Math.sin(PI*x/dur)**2;if(x<.45)return .6*9.81*Math.sin(PI*x/.45);if(x<.9)return-.28*9.81*Math.sin(PI*(x-.45)/.45);return 0});return{t,a,name:kind}}
 /* Reads an earthquake record as text. Returns {t,a,format,note,unit} or {error}. Two layouts are accepted:
    PEER .AT2 (header with NPTS and DT, then values only) and two columns, time then acceleration. Nothing is guessed silently. */
@@ -113,9 +150,36 @@ function resampleMotion(source,factor){
   return{t,a,name:'uploaded'};
 }
 /* Piecewise-exact (Nigam–Jennings) recurrence for ü+2ξωu̇+ω²u=p(t) with p linear within each step: exact at the samples and unconditionally stable. */
-function pwExact(p,dt,wn,z){let k=wn*wn,r=Math.sqrt(1-z*z),wd=wn*r,e=Math.exp(-z*wn*dt),s=Math.sin(wd*dt),c=Math.cos(wd*dt),A=e*(z/r*s+c),B=e*s/wd,C=(2*z/(wn*dt)+e*(((1-2*z*z)/(wd*dt)-z/r)*s-(1+2*z/(wn*dt))*c))/k,D=(1-2*z/(wn*dt)+e*((2*z*z-1)/(wd*dt)*s+2*z/(wn*dt)*c))/k,A1=-e*wn/r*s,B1=e*(c-z/r*s),C1=(-1/dt+e*((wn/r+z/(dt*r))*s+c/dt))/k,D1=(1-e*(z/r*s+c))/(k*dt),n=p.length,u=Array(n).fill(0),v=Array(n).fill(0),a=Array(n).fill(0);a[0]=p[0];for(let i=0;i<n-1;i++){u[i+1]=A*u[i]+B*v[i]+C*p[i]+D*p[i+1];v[i+1]=A1*u[i]+B1*v[i]+C1*p[i]+D1*p[i+1];a[i+1]=p[i+1]-2*z*wn*v[i+1]-k*u[i+1]}return{u,v,a}}
-function groundResponse(motion,T,z){let wn=2*PI/T,dt=motion.t[1]-motion.t[0],p=motion.a.map(a=>-a),q=pwExact(p,dt,wn,z),D=peakOf(q.u),actualV=peakOf(q.v),absA=q.a.map((a,i)=>a+motion.a[i]),actualA=peakOf(absA);return{...q,D,V:wn*D,A:wn*wn*D,actualV,actualA,absA,wn}}
-function spectrumFromRecord(motion,z){let out=[];/* Periods from 0.05 to 4 s, closer together where the spectrum changes quickly. */for(let i=0;i<120;i++){let T=.05*80**(i/119),q=groundResponse(motion,T,z);out.push({T,D:q.D,V:q.V,A:q.A})}return out}
+function pwCoefficients(dt,wn,z){let k=wn*wn,r=Math.sqrt(1-z*z),wd=wn*r,e=Math.exp(-z*wn*dt),s=Math.sin(wd*dt),c=Math.cos(wd*dt),A=e*(z/r*s+c),B=e*s/wd,C=(2*z/(wn*dt)+e*(((1-2*z*z)/(wd*dt)-z/r)*s-(1+2*z/(wn*dt))*c))/k,D=(1-2*z/(wn*dt)+e*((2*z*z-1)/(wd*dt)*s+2*z/(wn*dt)*c))/k,A1=-e*wn/r*s,B1=e*(c-z/r*s),C1=(-1/dt+e*((wn/r+z/(dt*r))*s+c/dt))/k,D1=(1-e*(z/r*s+c))/(k*dt);return{A,B,C,D,A1,B1,C1,D1}}
+function pwExact(p,dt,wn,z){let k=wn*wn,{A,B,C,D,A1,B1,C1,D1}=pwCoefficients(dt,wn,z),n=p.length,u=Array(n).fill(0),v=Array(n).fill(0),a=Array(n).fill(0);a[0]=p[0];for(let i=0;i<n-1;i++){u[i+1]=A*u[i]+B*v[i]+C*p[i]+D*p[i+1];v[i+1]=A1*u[i]+B1*v[i]+C1*p[i]+D1*p[i+1];a[i+1]=p[i+1]-2*z*wn*v[i+1]-k*u[i+1]}return{u,v,a}}
+/* A record sampled every 0.02 s gives a 0.06 s oscillator only three points per cycle, so its peak would fall between them. Each step is
+   therefore split until the oscillator gets at least 32 points per cycle. The record is linear between samples, so this adds no error. */
+const splitCount=(dt,T)=>clamp(Math.ceil(32*dt/T-1e-9),1,64);
+function splitSteps(values,parts){
+  if(parts===1)return values;
+  const out=new Array((values.length-1)*parts+1);
+  for(let i=0;i<values.length-1;i++)for(let j=0;j<parts;j++)out[i*parts+j]=values[i]+(values[i+1]-values[i])*j/parts;
+  out[out.length-1]=values[values.length-1];return out;
+}
+/* Peaks come from the split steps; the histories u, v, a and absA are returned at the record's own times. */
+function groundResponse(motion,T,z){
+  const wn=2*PI/T,dt=motion.t[1]-motion.t[0],parts=splitCount(dt,T),ag=splitSteps(motion.a,parts),q=pwExact(ag.map(a=>-a),dt/parts,wn,z),absA=q.a.map((a,i)=>a+ag[i]);
+  const D=peakOf(q.u),own=values=>parts===1?values:motion.a.map((_,i)=>values[i*parts]);
+  return{u:own(q.u),v:own(q.v),a:own(q.a),absA:own(absA),D,V:wn*D,A:wn*wn*D,actualV:peakOf(q.v),actualA:peakOf(absA),wn};
+}
+/* The same peak deformation as groundResponse, without storing the history: a spectrum needs hundreds of them. */
+function peakDeformation(motion,T,z){
+  const dt=motion.t[1]-motion.t[0],parts=splitCount(dt,T),{A,B,C,D,A1,B1,C1,D1}=pwCoefficients(dt/parts,2*PI/T,z),ag=motion.a;let u=0,v=0,peak=0;
+  for(let i=0;i<ag.length-1;i++){
+    const slope=(ag[i]-ag[i+1])/parts;let p=-ag[i];
+    for(let j=0;j<parts;j++){const next=p+slope,un=A*u+B*v+C*p+D*next;v=A1*u+B1*v+C1*p+D1*next;u=un;p=next;if(u>peak)peak=u;else if(-u>peak)peak=-u}
+  }
+  return peak;
+}
+/* D, V = ωD and A = ω²D at evenly spaced points on a logarithmic period axis, closer together where the spectrum changes quickly. */
+function spectrumFromRecord(motion,z,from=.05,to=4,count=120){
+  return Array.from({length:count},(_,i)=>{const T=from*(to/from)**(i/(count-1)),wn=2*PI/T,D=peakDeformation(motion,T,z);return{T,D,V:wn*D,A:wn*wn*D}});
+}
 function spectrum(T,z,shape){let cfg=shape==='soft'?[.18,1.0,3.0]:shape==='pulse'?[.12,.65,3.6]:[.12,.55,2.5],Ta=cfg[0],Tb=cfg[1],plateau=cfg[2],Sa=T<Ta?1+(plateau-1)*T/Ta:T<Tb?plateau:plateau*Tb/T;Sa*=Math.sqrt(.05/z);Sa=Math.max(.25,Sa);let w=2*PI/T,Sd=Sa*9.81/(w*w),Sv=w*Sd;return{Sa,Sd,Sv}}
 
 /* --- State space --- */
@@ -129,7 +193,7 @@ function cqcRho(wi,wj,z){let b=wi/wj;return 8*z*z*(1+b)*b**1.5/((1-b*b)**2+4*z*z
 function combine(vals,modes,z){let srss=Math.sqrt(vals.reduce((a,x)=>a+x*x,0)),cqc=0;vals.forEach((ri,i)=>vals.forEach((rj,j)=>cqc+=cqcRho(modes[i].w,modes[j].w,z)*ri*rj));return{srss,cqc:Math.sqrt(Math.max(0,cqc))}}
 /* Linear modal time history of the building, and the SRSS and CQC estimates for the same record. */
 function mdofResponse(M,motion,z){
-  const N=M.N,dt=motion.t[1]-motion.t[0],p=motion.a.map(a=>-a),D=M.modes.map(md=>pwExact(p,dt,md.w,z).u),env=Array(N).fill(0);let VbMax=0;
+  const N=M.N,step=motion.t[1]-motion.t[0],parts=splitCount(step,Math.min(...M.modes.map(md=>md.T))),dt=step/parts,p=splitSteps(motion.a,parts).map(a=>-a),D=M.modes.map(md=>pwExact(p,dt,md.w,z).u),env=Array(N).fill(0);let VbMax=0;
   for(let i=0;i<p.length;i++){let u0=0;for(let j=0;j<N;j++){let u=0;for(let n=0;n<N;n++)u+=M.modes[n].gamma*M.modes[n].phi[j]*D[n][i];env[j]=Math.max(env[j],Math.abs(u));if(j===0)u0=u}VbMax=Math.max(VbMax,Math.abs(M.ks[0]*u0))}
   const Dmax=D.map(peakOf),floorModal=Array.from({length:N},(_,j)=>M.modes.map((md,n)=>md.gamma*md.phi[j]*Dmax[n])),floorComb=floorModal.map(r=>combine(r,M.modes,z)),Vb=combine(M.modes.map((md,n)=>md.Meff*md.w*md.w*Dmax[n]),M.modes,z);
   return{env,VbMax,floorModal,floorComb,Vb};
@@ -140,5 +204,5 @@ function complexDiv(ar,ai,br,bi){let d=br*br+bi*bi;return[(ar*br+ai*bi)/d,(ai*br
 function tmdCalc(v,r){let kp=v.kp*1000,wp=Math.sqrt(kp/v.mp),w=r*wp,ct=2*v.zt*v.mt*(v.tune*wp),kt=v.mt*(v.tune*wp)**2,cp=2*v.zp*v.mp*wp;let a=kp+kt-v.mp*w*w,ai=w*(cp+ct),d=kt-v.mt*w*w,di=w*ct,b=-kt,bi=-w*ct,detR=a*d-ai*di-(b*b-bi*bi),detI=a*di+ai*d-2*b*bi;let X=complexDiv(d,di,detR,detI),Xt=complexDiv(kt,w*ct,detR,detI);let amp=Math.hypot(...X),alone=1/Math.hypot(kp-v.mp*w*w,cp*w);return{with:amp,alone,wp,kt,ct,X,Xt,stroke:Math.hypot(Xt[0]-X[0],Xt[1]-X[1])}}
 function denHartog(mu){return{tune:1/(1+mu),zeta:Math.sqrt(3*mu/(8*(1+mu)**3))}}
 
-const DYNAMICS_MATH={axisTicks,bilinearEval,broadbandMotion,builtInMotion,centralDifference,combine,complexDiv,cqcRho,denHartog,duhamelDiscrete,forcedCalc,forcedTime,formulationCalc,fourierCoeffs,freeCalc,groundResponse,hpCalc,jacobiEig,linearAcceleration,mdofModel,mdofResponse,modesCalc,newmark,nonForce,nonPeriodicData,nonlinearLoad,nonlinearResponse,numericLoad,numericalData,parseMotion,peakOf,pwExact,resampleMotion,simpleMotion,spectrum,spectrumFromRecord,stateResponse,stepRatio,sweepPoints,tmdCalc,tr,waveValue,DIRECT_METHODS,stepsInFourPeriods,ACCELERATION_UNITS,clamp,fmt};
+const DYNAMICS_MATH={elCentroMotion,groundPeaks,integrateGround,peakDeformation,shockMaximum,shockResponse,axisTicks,bilinearEval,broadbandMotion,builtInMotion,centralDifference,combine,complexDiv,cqcRho,denHartog,duhamelDiscrete,forcedCalc,forcedTime,formulationCalc,fourierCoeffs,freeCalc,groundResponse,hpCalc,jacobiEig,linearAcceleration,mdofModel,mdofResponse,modesCalc,newmark,nonForce,nonPeriodicData,nonlinearLoad,nonlinearResponse,numericLoad,numericalData,parseMotion,peakOf,pwExact,resampleMotion,simpleMotion,spectrum,spectrumFromRecord,stateResponse,stepRatio,sweepPoints,tmdCalc,tr,waveValue,DIRECT_METHODS,stepsInFourPeriods,ACCELERATION_UNITS,clamp,fmt};
 if(typeof module!=="undefined"&&module.exports)module.exports=DYNAMICS_MATH;

@@ -123,3 +123,52 @@ test('two-column records work, and anything ambiguous is refused with a reason',
   assert.match(D.parseMotion('hello').error, /At least three rows/);
   const even = D.resampleMotion({ t: [2, 2.1, 2.2], a: [0, 1, 0] }, 9.81); close(even.a[1], 9.81, 1e-6); close(even.t[2], .2, 1e-12);
 });
+
+test('phase angle and force balance follow the lecture relations', () => {
+  for (const z of [.01, .05, .2, .5, .99]) {
+    close(D.forcedCalc({ m: 1, k: 1, F: 1, z, r: 1 }).phi, Math.PI / 2, 1e-12, 'θ = 90° at β = 1');
+    assert.ok(D.forcedCalc({ m: 1, k: 1, F: 1, z, r: .5 }).phi < Math.PI / 2 && D.forcedCalc({ m: 1, k: 1, F: 1, z, r: 2 }).phi > Math.PI / 2);
+    for (const r of [.3, .9, 1.7, 3]) relative(Math.hypot(1 - r * r, 2 * z * r), 1 / D.forcedCalc({ m: 1, k: 1, F: 1, z, r }).M, 1e-12, 'the three forces balance the load');
+  }
+});
+
+test('maximum response against pulse duration and rise time matches the undamped closed forms', () => {
+  for (const x of [.02, .125, .25, .4]) { const q = D.shockMaximum('pulse', x, 0); close(q.value, 2 * Math.sin(Math.PI * x), 1e-4, `pulse ${x}`); close(q.time, .25 + x / 2, 5e-3, 'time of maximum'); }
+  for (const x of [.5, .8, 1.5, 4]) { const q = D.shockMaximum('pulse', x, 0); close(q.value, 2, 1e-4); close(q.time, .5, 5e-3); }
+  for (const x of [.01, .5, 1, 1.5, 2, 3.4]) close(D.shockMaximum('ramp', x, 0).value, 1 + Math.abs(Math.sin(Math.PI * x)) / (Math.PI * x), 1e-4, `ramp ${x}`);
+  close(D.shockMaximum('step', 1, .05).value, 1 + Math.exp(-.05 * Math.PI / Math.sqrt(1 - .05 ** 2)), 1e-4, 'damped step');
+});
+
+test('the maximum-response curve agrees with the time history it summarises', () => {
+  for (const type of ['step', 'pulse', 'ramp', 'impulse', 'arbitrary']) for (const duration of [.1, .6, 1.7]) for (const z of [0, .05, .3]) {
+    const history = D.nonPeriodicData({ m: 10, k: 1000, z, P: 100, duration, horizon: 6 }, type).max.value;
+    relative(D.shockMaximum(type, duration, z).value, Math.abs(history), .006, `${type}, ${duration} Tₙ, ξ = ${z}`);
+  }
+});
+
+test('the El Centro record is complete and gives NOAA’s own published spectrum', () => {
+  const motion = D.builtInMotion('elcentro'), peak = motion.a.findIndex(x => Math.abs(x) === D.peakOf(motion.a));
+  assert.equal(motion.a.length, 2688); close(D.peakOf(motion.a), 3.4169531, 1e-3, 'peak acceleration in the record header'); close(motion.t[peak], 2.12, 1e-9, 'time of the peak');
+  close(D.integrateGround(motion.a.map(x => x), .02).endV - .0466421, -.0201, 2e-3, 'the ground was already moving when the recorder started');
+  /* Spectral deformation D in inches from NOAA file USACA09, record 1, for ξ = 2, 5, 10 and 20%. */
+  const published = { .05: [.0139, .0114, .00983, .0086], .1: [.0782, .0544, .0469, .0401], .2: [.358, .254, .206, .172], .5: [2.48, 2.02, 1.69, 1.3], 1: [6.62, 5.04, 3.43, 2.26], 2: [8.84, 6.96, 5.79, 4.72], 3: [14.8, 10.1, 8.03, 5.68], 4: [7.79, 7.13, 6.23, 4.91] };
+  for (const [T, row] of Object.entries(published)) row.forEach((inches, i) => relative(D.groundResponse(motion, +T, [.02, .05, .1, .2][i]).D, inches * .0254, .03, `Tₙ = ${T} s`));
+});
+
+test('short periods find the true peak, and the spectrum and the time history agree', () => {
+  const t = Array.from({ length: 151 }, (_, i) => i * .02), a = t.map(x => 3 * Math.sin(2 * Math.PI * x / .5)), wn = 2 * Math.PI / .06;
+  const path = rungeKutta({ m: 1, k: wn * wn, c: 2 * .02 * wn }, x => { const i = Math.min(149, Math.floor(x / .02 + 1e-9)); return -(a[i] + (a[i + 1] - a[i]) * (x / .02 - i)); }, [0, 0], 3, 60000);
+  relative(D.groundResponse({ t, a }, .06, .02).D, D.peakOf(path.map(p => p[0])), .006, 'Tₙ = 0.06 s with a 0.02 s record');
+  const motion = D.builtInMotion('elcentro'), q = D.groundResponse(motion, .07, .05); assert.equal(q.u.length, motion.t.length);
+  for (const T of [.03, .07, .4, 2]) relative(D.peakDeformation(motion, T, .05), D.groundResponse(motion, T, .05).D, 1e-9);
+});
+
+test('the combined spectrum meets the ground peaks at both ends', () => {
+  for (const kind of ['broadband', 'resonant']) {
+    const motion = D.builtInMotion(kind), peaks = D.groundPeaks(motion), curve = D.spectrumFromRecord(motion, .05, .02, peaks.longestPeriod, 60);
+    assert.equal(peaks.longestPeriod, 50); relative(curve[0].A, peaks.A, .02, `${kind}: A → PGA`); relative(curve.at(-1).D, peaks.D, .1, `${kind}: D → PGD`);
+    for (const p of curve) { relative(p.V, 2 * Math.PI / p.T * p.D, 1e-9); relative(p.A, 2 * Math.PI / p.T * p.V, 1e-9); }
+  }
+  const recorded = D.groundPeaks(D.builtInMotion('elcentro')); close(recorded.V, .3345, 1e-3); close(recorded.D, .1087, 1e-3); assert.equal(recorded.longestPeriod, 10);
+  const drifting = D.groundPeaks(D.builtInMotion('shock')); assert.ok(Number.isNaN(drifting.D)); assert.equal(drifting.longestPeriod, 10);
+});
