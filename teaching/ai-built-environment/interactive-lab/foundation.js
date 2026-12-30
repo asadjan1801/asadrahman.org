@@ -76,11 +76,21 @@ function setupDiffusion() {
   setExplanation('<p>Forward diffusion gradually mixes a clean signal with random noise. A reverse model predicts the noise component at each time and removes a small amount repeatedly.</p><div class="try-card"><strong>Try this</strong><p>Compare the linear and cosine schedules at t = 5. The same step number does not necessarily preserve the same amount of signal.</p></div>', '<div class="formula compact">xₜ = √ᾱₜ x₀ + √(1−ᾱₜ) ε &nbsp; · &nbsp; x̂₀ = (xₜ − √(1−ᾱₜ) ε̂) / √ᾱₜ</div><p id="diffMath"></p>', '<ul class="plain-list"><li>The forward process is fixed; the difficult part is learning to predict noise during reversal.</li><li>A schedule controls how quickly signal is destroyed across time.</li><li>Generation begins from noise and applies many small reverse updates.</li><li>This demo uses known noise plus a controlled error. A real diffusion network learns its estimate from data.</li></ul>');
   conceptState = {pattern: "plus", schedule: "linear", step: 4, guidance: 1, seed: 1201, direction: 1};
 
-  const drawGrid = (context, matrix, x, y, cell, label) => {
+  // Labels stay on one line when every one fits its column; otherwise (phones) all of them use two lines.
+  const drawLabels = (context, labels, y, right) => {
+    const setFont = size => {context.font = `800 ${size}px system-ui`;};
+    const room = index => (index + 1 < labels.length ? labels[index + 1].x - 8 : right) - labels[index].x;
+    const fits = lines => labels.every((label, index) => lines(label).every(line => context.measureText(line).width <= room(index)));
+    const oneLine = label => [label.lines.join(" ")], twoLines = label => label.lines;
+    let size = 12;
+    setFont(size);
+    const lines = fits(oneLine) ? oneLine : twoLines;
+    while (!fits(lines) && size > 9) setFont(--size);
     context.fillStyle = conceptPalette.ink;
-    context.font = "800 12px system-ui";
     context.textAlign = "left";
-    context.fillText(label, x, y - 11);
+    labels.forEach(label => lines(label).forEach((line, index, all) => context.fillText(line, label.x, y - 11 - (all.length - 1 - index) * (size + 3))));
+  };
+  const drawGrid = (context, matrix, x, y, cell) => {
     matrix.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
       const normalized = clamp((value + 1) / 2, 0, 1);
       context.fillStyle = `rgb(${Math.round(237 - 91 * normalized)},${Math.round(242 - 112 * normalized)},${Math.round(247 - 62 * normalized)})`;
@@ -122,9 +132,11 @@ function setupDiffusion() {
     context.clearRect(0, 0, size.width, size.height);
     context.fillStyle = "#f8fbfd";
     context.fillRect(0, 0, size.width, size.height);
-    drawGrid(context, clean, cleanX, gridY, cell, "CLEAN SIGNAL x₀");
-    drawGrid(context, noisy, noisyX, gridY, cell, `NOISY STATE x${conceptState.step}`);
-    drawGrid(context, estimate, estimateX, gridY, cell, "DENOISING ESTIMATE x̂₀");
+    drawGrid(context, clean, cleanX, gridY, cell);
+    drawGrid(context, noisy, noisyX, gridY, cell);
+    drawGrid(context, estimate, estimateX, gridY, cell);
+    const stepSubscript = String(conceptState.step).replace(/\d/g, digit => "₀₁₂₃₄₅₆₇₈₉"[digit]);
+    drawLabels(context, [{x: cleanX, lines: ["CLEAN", "SIGNAL x₀"]}, {x: noisyX, lines: ["NOISY", `STATE x${stepSubscript}`]}, {x: estimateX, lines: ["DENOISING", "ESTIMATE x̂₀"]}], gridY, size.width - 4);
     const arrowY = gridY + cell * 4;
     [[cleanX + cell * 8 + 7, noisyX - 7], [noisyX + cell * 8 + 7, estimateX - 7]].forEach(([start, end]) => {
       context.beginPath(); context.moveTo(start, arrowY); context.lineTo(end, arrowY); context.strokeStyle = "#8095a6"; context.lineWidth = 2; context.stroke();
